@@ -1,0 +1,244 @@
+// ============================================================
+//  NakeEngine — PythonBridge.cpp
+//  Expose l'API moteur à Python via pybind11
+// ============================================================
+#include "PythonBridge.h"
+#include "../core/Engine.h"
+#include "../renderer/Renderer.h"
+#include "../physics/Physics.h"
+#include "../audio/AudioManager.h"
+#include "../input/InputManager.h"
+
+#include <pybind11/pybind11.h>
+#include <pybind11/embed.h>
+#include <iostream>
+
+namespace py = pybind11;
+namespace Nake {
+
+// ============================================================
+//  Module Python "nake" — accessible via  import nake
+// ============================================================
+PYBIND11_EMBEDDED_MODULE(nake, m) {
+    m.doc() = "NakeEngine Python API v0.1.0-beta";
+
+    // ---- Engine ----
+    py::class_<Engine>(m, "Engine")
+        .def_static("get",           &Engine::get,        py::return_value_policy::reference)
+        .def("delta_time",           &Engine::delta_time)
+        .def("fps",                  &Engine::fps)
+        .def("version",              &Engine::version)
+        .def("request_quit",         &Engine::request_quit);
+
+    // ---- Color ----
+    py::class_<Color>(m, "Color")
+        .def(py::init<float,float,float,float>(),
+             py::arg("r")=1,py::arg("g")=1,py::arg("b")=1,py::arg("a")=1)
+        .def_readwrite("r", &Color::r)
+        .def_readwrite("g", &Color::g)
+        .def_readwrite("b", &Color::b)
+        .def_readwrite("a", &Color::a);
+
+    // Couleurs prédéfinies
+    m.attr("WHITE")  = Color{1,1,1,1};
+    m.attr("BLACK")  = Color{0,0,0,1};
+    m.attr("RED")    = Color{1,0,0,1};
+    m.attr("GREEN")  = Color{0,1,0,1};
+    m.attr("BLUE")   = Color{0,0,1,1};
+    m.attr("YELLOW") = Color{1,1,0,1};
+    m.attr("CYAN")   = Color{0,1,1,1};
+    m.attr("MAGENTA")= Color{1,0,1,1};
+
+    // ---- Vec2 ----
+    py::class_<Vec2>(m, "Vec2")
+        .def(py::init<float,float>(), py::arg("x")=0, py::arg("y")=0)
+        .def_readwrite("x", &Vec2::x)
+        .def_readwrite("y", &Vec2::y);
+
+    // ---- Rect ----
+    py::class_<Rect>(m, "Rect")
+        .def(py::init<float,float,float,float>(),
+             py::arg("x"),py::arg("y"),py::arg("w"),py::arg("h"))
+        .def_readwrite("x", &Rect::x)
+        .def_readwrite("y", &Rect::y)
+        .def_readwrite("w", &Rect::w)
+        .def_readwrite("h", &Rect::h);
+
+    // ---- Renderer ----
+    py::class_<Renderer>(m, "Renderer")
+        .def_static("get",         &Renderer::get,   py::return_value_policy::reference)
+        .def("clear",              &Renderer::clear, py::arg("color")=Color{0.1f,0.1f,0.15f,1})
+        .def("draw_rect",          &Renderer::draw_rect)
+        .def("draw_circle",        &Renderer::draw_circle)
+        .def("draw_line",          &Renderer::draw_line)
+        .def("draw_texture",       &Renderer::draw_texture,
+             py::arg("tex_id"),py::arg("dest"),py::arg("rotation")=0.0f)
+        .def("draw_text",          &Renderer::draw_text,
+             py::arg("text"),py::arg("pos"),py::arg("color")=Color{1,1,1,1},py::arg("size")=16.0f)
+        .def("load_texture",       &Renderer::load_texture)
+        .def("unload_texture",     &Renderer::unload_texture)
+        .def("set_camera",         &Renderer::set_camera,
+             py::arg("position"),py::arg("zoom")=1.0f)
+        .def("width",              &Renderer::width)
+        .def("height",             &Renderer::height);
+
+    // ---- Physics ----
+    py::enum_<BodyType>(m, "BodyType")
+        .value("Static",     BodyType::Static)
+        .value("Kinematic",  BodyType::Kinematic)
+        .value("Dynamic",    BodyType::Dynamic)
+        .export_values();
+
+    py::class_<Physics>(m, "Physics")
+        .def_static("get",       &Physics::get,  py::return_value_policy::reference)
+        .def("set_gravity",      &Physics::set_gravity)
+        .def("create_box",       &Physics::create_box,
+             py::arg("x"),py::arg("y"),py::arg("w"),py::arg("h"),
+             py::arg("type")=BodyType::Dynamic)
+        .def("create_circle",    &Physics::create_circle,
+             py::arg("x"),py::arg("y"),py::arg("radius"),
+             py::arg("type")=BodyType::Dynamic)
+        .def("destroy_body",     &Physics::destroy_body)
+        .def("apply_force",      &Physics::apply_force)
+        .def("apply_impulse",    &Physics::apply_impulse)
+        .def("set_velocity",     &Physics::set_velocity)
+        .def("get_position",     [](Physics& p, uint32_t id) {
+            float x,y; p.get_position(id,x,y);
+            return py::make_tuple(x,y);
+        })
+        .def("get_velocity",     [](Physics& p, uint32_t id) {
+            float vx,vy; p.get_velocity(id,vx,vy);
+            return py::make_tuple(vx,vy);
+        })
+        .def("is_colliding",     &Physics::is_colliding);
+
+    // ---- Audio ----
+    py::class_<AudioManager>(m, "AudioManager")
+        .def_static("get",           &AudioManager::get, py::return_value_policy::reference)
+        .def("load_sound",           &AudioManager::load_sound)
+        .def("play_sound",           &AudioManager::play_sound,
+             py::arg("id"),py::arg("volume")=1.0f,py::arg("pitch")=1.0f)
+        .def("stop_sound",           &AudioManager::stop_sound)
+        .def("play_music",           &AudioManager::play_music,
+             py::arg("path"),py::arg("loop")=true,py::arg("volume")=0.8f)
+        .def("stop_music",           &AudioManager::stop_music)
+        .def("pause_music",          &AudioManager::pause_music)
+        .def("resume_music",         &AudioManager::resume_music)
+        .def("set_music_volume",     &AudioManager::set_music_volume)
+        .def("set_master_volume",    &AudioManager::set_master_volume)
+        .def("play_sound_at",        &AudioManager::play_sound_at,
+             py::arg("id"),py::arg("x"),py::arg("y"),py::arg("z")=0.0f,
+             py::arg("volume")=1.0f,py::arg("radius")=500.0f);
+
+    // ---- Input ----
+    py::enum_<Key>(m, "Key")
+        .value("A",Key::A) .value("B",Key::B) .value("C",Key::C)
+        .value("D",Key::D) .value("E",Key::E) .value("F",Key::F)
+        .value("G",Key::G) .value("H",Key::H) .value("I",Key::I)
+        .value("J",Key::J) .value("K",Key::K) .value("L",Key::L)
+        .value("M",Key::M) .value("N",Key::N) .value("O",Key::O)
+        .value("P",Key::P) .value("Q",Key::Q) .value("R",Key::R)
+        .value("S",Key::S) .value("T",Key::T) .value("U",Key::U)
+        .value("V",Key::V) .value("W",Key::W) .value("X",Key::X)
+        .value("Y",Key::Y) .value("Z",Key::Z)
+        .value("Up",Key::Up)  .value("Down",Key::Down)
+        .value("Left",Key::Left) .value("Right",Key::Right)
+        .value("Space",Key::Space) .value("Enter",Key::Enter)
+        .value("Escape",Key::Escape)
+        .export_values();
+
+    py::enum_<MouseButton>(m, "MouseButton")
+        .value("Left",   MouseButton::Left)
+        .value("Right",  MouseButton::Right)
+        .value("Middle", MouseButton::Middle)
+        .export_values();
+
+    py::class_<InputManager>(m, "InputManager")
+        .def_static("get",            &InputManager::get, py::return_value_policy::reference)
+        .def("is_key_down",           &InputManager::is_key_down)
+        .def("is_key_pressed",        &InputManager::is_key_pressed)
+        .def("is_key_released",       &InputManager::is_key_released)
+        .def("is_mouse_down",         &InputManager::is_mouse_down)
+        .def("is_mouse_pressed",      &InputManager::is_mouse_pressed)
+        .def("mouse_x",               &InputManager::mouse_x)
+        .def("mouse_y",               &InputManager::mouse_y)
+        .def("mouse_scroll",          &InputManager::mouse_scroll)
+        .def("axis_horizontal",       &InputManager::axis_horizontal)
+        .def("axis_vertical",         &InputManager::axis_vertical)
+        .def("map_action",            &InputManager::map_action)
+        .def("is_action_pressed",     &InputManager::is_action_pressed)
+        .def("should_quit",           &InputManager::should_quit);
+}
+
+// ============================================================
+//  Implémentation PythonBridge
+// ============================================================
+PythonBridge& PythonBridge::get() {
+    static PythonBridge instance;
+    return instance;
+}
+
+bool PythonBridge::init(const std::string& main_script) {
+    m_script = main_script;
+    try {
+        py::initialize_interpreter();
+        register_api();
+
+        // Charge le script principal du jeu
+        py::exec("import sys; sys.path.insert(0,'.')");
+        m_module = new py::module_(py::module_::import(
+            main_script.substr(0, main_script.find_last_of('.')).c_str()));
+
+        auto* mod = static_cast<py::module_*>(m_module);
+
+        // Cherche les fonctions update / draw
+        if (py::hasattr(*mod, "update"))
+            m_fn_update = new py::object(mod->attr("update"));
+        if (py::hasattr(*mod, "draw"))
+            m_fn_draw   = new py::object(mod->attr("draw"));
+
+        // Appelle game.init() si elle existe
+        if (py::hasattr(*mod, "init"))
+            mod->attr("init")();
+
+        m_ready = true;
+        std::cout << "[PythonBridge] Script '" << main_script << "' chargé\n";
+        return true;
+    } catch (const py::error_already_set& e) {
+        std::cerr << "[PythonBridge] ERREUR Python : " << e.what() << "\n";
+        return false;
+    }
+}
+
+void PythonBridge::call_update(float dt) {
+    if (!m_ready || !m_fn_update) return;
+    try {
+        (*static_cast<py::object*>(m_fn_update))(dt);
+    } catch (const py::error_already_set& e) {
+        std::cerr << "[PythonBridge] update() erreur : " << e.what() << "\n";
+    }
+}
+
+void PythonBridge::call_draw() {
+    if (!m_ready || !m_fn_draw) return;
+    try {
+        (*static_cast<py::object*>(m_fn_draw))();
+    } catch (const py::error_already_set& e) {
+        std::cerr << "[PythonBridge] draw() erreur : " << e.what() << "\n";
+    }
+}
+
+void PythonBridge::shutdown() {
+    if (!m_ready) return;
+    delete static_cast<py::object*>(m_fn_update);
+    delete static_cast<py::object*>(m_fn_draw);
+    delete static_cast<py::module_*>(m_module);
+    py::finalize_interpreter();
+    m_ready = false;
+}
+
+void PythonBridge::register_api() {
+    // L'enregistrement se fait via PYBIND11_EMBEDDED_MODULE ci-dessus
+}
+
+} // namespace Nake

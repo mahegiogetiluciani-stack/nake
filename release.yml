@@ -1,0 +1,12 @@
+# NakeEngine — Dépendances Python
+# (utilisées pour les scripts de jeu et les outils)
+
+# Aucune dépendance externe requise pour les scripts de jeu :
+# l'API `nake` est fournie par le moteur C++ via pybind11.
+
+# Outils de développement optionnels :
+# pip install -r requirements.txt
+
+requests>=2.31.0       # alternative à urllib pour l'updater
+packaging>=24.0        # parsing de versions PEP 440
+colorama>=0.4.6        # couleurs terminal cross-platform (Windows)
